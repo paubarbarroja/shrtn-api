@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  shrtn-api — Acortador de URLs serverless (API Gateway + Lambda + DynamoDB)
+  con contador de clics por link.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 5
+    MemorySize: 128
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref LinksTable
+        BASE_URL: !Ref BaseUrl
+
+Parameters:
+  BaseUrl:
+    Type: String
+    Default: "https://shrtn.paubarbarroja.com"
+    Description: Dominio público bajo el que se sirven los enlaces cortos
+
+Resources:
+
+  LinksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-links"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: code
+          AttributeType: S
+      KeySchema:
+        - AttributeName: code
+          KeyType: HASH
+
+  ShrtnHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+        AllowHeaders:
+          - content-type
+
+  CreateLinkFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: create_link.app.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LinksTable
+      Events:
+        CreateLink:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShrtnHttpApi
+            Path: /links
+            Method: POST
+
+  RedirectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: redirect.app.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LinksTable
+      Events:
+        Redirect:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShrtnHttpApi
+            Path: /{code}
+            Method: GET
+
+  ListLinksFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: list_links.app.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LinksTable
+      Events:
+        ListLinks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShrtnHttpApi
+            Path: /links
+            Method: GET
+
+  StatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: stats.app.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LinksTable
+      Events:
+        Stats:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShrtnHttpApi
+            Path: /links/{code}
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Description: URL base de la API (API Gateway)
+    Value: !Sub "https://${ShrtnHttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+  TableName:
+    Value: !Ref LinksTable

@@ -1,0 +1,9 @@
+# Entorno local para probar contra una DynamoDB real (emulada) sin cuenta AWS.
+# Uso: docker compose -f docker-compose.local.yml up -d
+#      luego: sam local start-api --env-vars env.local.json
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8000:8000"
